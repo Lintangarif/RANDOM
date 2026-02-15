@@ -1,0 +1,384 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>ROOT_ACCESS: DHIAZ_PRIME</title>
+    <style>
+        :root {
+            --neon-green: #0F0;
+            --neon-red: #FF0000;
+            --bg-color: #000;
+        }
+
+        body {
+            margin: 0; padding: 0;
+            background-color: var(--bg-color);
+            color: var(--neon-green);
+            font-family: 'Courier New', Courier, monospace;
+            overflow: hidden;
+            height: 100vh; width: 100vw;
+            display: flex; flex-direction: column;
+            text-shadow: 0 0 5px var(--neon-green); /* GLOW EFEK BALIK LAGI */
+            transition: all 0.5s;
+        }
+
+        /* --- CRT SCANLINES YANG LEBIH TEGAS --- */
+        .scanlines {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.25) 50%), linear-gradient(90deg, rgba(255, 0, 0, 0.06), rgba(0, 255, 0, 0.02), rgba(0, 0, 255, 0.06));
+            background-size: 100% 3px, 3px 100%;
+            pointer-events: none; z-index: 100;
+        }
+
+        canvas { position: fixed; top: 0; left: 0; z-index: 0; opacity: 0.3; }
+
+        /* --- HACK MODE: MERAH & GLITCH --- */
+        body.hacked {
+            color: var(--neon-red);
+            text-shadow: 0 0 10px var(--neon-red), 2px 2px 0px rgba(255,0,0,0.5);
+            animation: glitch-skew 0.3s cubic-bezier(0.25, 0.46, 0.45, 0.94) both infinite;
+        }
+        body.hacked .scanlines { background: rgba(50, 0, 0, 0.2); }
+        
+        @keyframes glitch-skew {
+            0% { transform: translate(0); }
+            20% { transform: translate(-2px, 2px); }
+            40% { transform: translate(-2px, -2px); }
+            60% { transform: translate(2px, 2px); }
+            80% { transform: translate(2px, -2px); }
+            100% { transform: translate(0); }
+        }
+
+        /* --- START SCREEN --- */
+        #start-screen {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            z-index: 200; background: #000;
+            display: flex; flex-direction: column;
+            justify-content: center; align-items: center;
+        }
+        #start-btn {
+            border: 2px solid var(--neon-green);
+            padding: 20px 40px; font-size: 1.5rem; font-weight: bold;
+            color: var(--neon-green); box-shadow: 0 0 20px var(--neon-green);
+            cursor: pointer; animation: pulse 1s infinite;
+        }
+        @keyframes pulse { 50% { opacity: 0.5; box-shadow: 0 0 10px var(--neon-green); } }
+
+        /* --- TERMINAL --- */
+        #terminal {
+            position: relative; z-index: 10; height: 100%; padding: 20px;
+            overflow-y: auto; padding-bottom: 200px;
+        }
+        .line { margin-bottom: 5px; font-size: 1rem; line-height: 1.4; }
+        .log-dim { color: #005500; font-size: 0.8rem; } /* Boot log redup */
+        .highlight { color: #fff; font-weight: bold; text-shadow: 0 0 10px #fff; }
+        
+        .big-text {
+            font-size: 2rem; font-weight: bold; margin: 20px 0;
+            border-bottom: 2px solid var(--neon-green);
+            display: inline-block; padding-bottom: 10px;
+        }
+        body.hacked .big-text { border-color: var(--neon-red); }
+
+        /* --- CONTROLS --- */
+        #controls {
+            position: fixed; bottom: 0; left: 0; width: 100%;
+            display: none; padding: 20px; box-sizing: border-box;
+            background: linear-gradient(to top, #000 90%, transparent);
+            z-index: 150; gap: 10px; flex-wrap: wrap;
+        }
+
+        .btn {
+            background: #000; border: 2px solid var(--neon-green);
+            color: var(--neon-green); padding: 15px; flex: 1; min-width: 100px;
+            font-family: inherit; font-weight: bold; cursor: pointer;
+            text-shadow: 0 0 5px var(--neon-green);
+            box-shadow: 0 0 10px var(--neon-green);
+            text-transform: uppercase;
+        }
+        .btn:active { background: var(--neon-green); color: #000; }
+
+        .btn-hack {
+            border-color: #ff0000; color: #ff0000;
+            text-shadow: 0 0 5px #ff0000; box-shadow: 0 0 15px #ff0000;
+            animation: flicker 2s infinite;
+        }
+        @keyframes flicker { 0%,100%{opacity:1} 50%{opacity:0.7} }
+        
+        body.hacked .btn { display: none; } /* Sembunyikan tombol pas hack */
+
+    </style>
+</head>
+<body>
+
+    <div class="scanlines"></div>
+    <canvas id="matrix"></canvas>
+
+    <div id="start-screen" onclick="initSystem()">
+        <div style="margin-bottom: 20px; letter-spacing: 5px;">SYSTEM BREACH READY CEK MAGANG</div>
+        <div id="start-btn">INITIALIZE ></div>
+    </div>
+
+    <div id="terminal">
+        <div id="output"></div>
+    </div>
+
+    <div id="controls"></div>
+
+    <script>
+        // --- 1. AUDIO ENGINE (YANG KAMU SUKA + ALARM BARU) ---
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        let droneOsc, droneGain;
+        let alarmInterval;
+
+        function playDrone() {
+            // Suara server deep yang kamu suka
+            droneOsc = audioCtx.createOscillator();
+            droneGain = audioCtx.createGain();
+            droneOsc.type = 'sawtooth';
+            droneOsc.frequency.value = 50; 
+            
+            // Filter biar gak kasar (mendem)
+            const filter = audioCtx.createBiquadFilter();
+            filter.type = 'lowpass'; filter.frequency.value = 120;
+
+            droneOsc.connect(filter); filter.connect(droneGain);
+            droneGain.connect(audioCtx.destination);
+            droneGain.gain.value = 0.2;
+            droneOsc.start();
+        }
+
+        function playWarningAlarm() {
+            // STOP DRONE BIAR ALARM KEDENGARAN JELAS
+            if(droneGain) droneGain.gain.linearRampToValueAtTime(0, audioCtx.currentTime + 1);
+
+            // Suara Alarm Nuklir (Low Pitch, Berulang)
+            // Bukan sirine polisi, tapi "WOOOP... WOOOP..."
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.connect(gain); gain.connect(audioCtx.destination);
+            
+            osc.type = 'sawtooth';
+            osc.frequency.setValueAtTime(150, audioCtx.currentTime);
+            osc.frequency.linearRampToValueAtTime(50, audioCtx.currentTime + 0.5); // Nada turun
+            
+            gain.gain.setValueAtTime(0.4, audioCtx.currentTime);
+            gain.gain.linearRampToValueAtTime(0, audioCtx.currentTime + 0.5);
+
+            osc.start(audioCtx.currentTime);
+            osc.stop(audioCtx.currentTime + 0.5);
+
+            // Loop setiap 0.8 detik
+            alarmInterval = setInterval(() => {
+                const o = audioCtx.createOscillator();
+                const g = audioCtx.createGain();
+                o.connect(g); g.connect(audioCtx.destination);
+                o.type = 'sawtooth';
+                o.frequency.setValueAtTime(150, audioCtx.currentTime);
+                o.frequency.linearRampToValueAtTime(50, audioCtx.currentTime + 0.6);
+                g.gain.setValueAtTime(0.4, audioCtx.currentTime);
+                g.gain.linearRampToValueAtTime(0, audioCtx.currentTime + 0.6);
+                o.start(); o.stop(audioCtx.currentTime + 0.6);
+            }, 800);
+        }
+
+        function playSfx(type) {
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.connect(gain); gain.connect(audioCtx.destination);
+            const now = audioCtx.currentTime;
+
+            if (type === 'type') {
+                // Suara ketik mekanik
+                osc.type = 'square'; osc.frequency.setValueAtTime(800+Math.random()*200, now);
+                gain.gain.setValueAtTime(0.05, now); gain.gain.exponentialRampToValueAtTime(0.001, now+0.05);
+                osc.start(now); osc.stop(now+0.05);
+            } else if (type === 'click') {
+                // Suara klik tombol
+                osc.type = 'sine'; osc.frequency.setValueAtTime(600, now);
+                gain.gain.setValueAtTime(0.1, now); gain.gain.linearRampToValueAtTime(0, now+0.1);
+                osc.start(now); osc.stop(now+0.1);
+            } else if (type === 'success') {
+                // Suara sukses naik
+                osc.frequency.setValueAtTime(440, now);
+                osc.frequency.linearRampToValueAtTime(880, now+0.5);
+                gain.gain.setValueAtTime(0.1, now); gain.gain.linearRampToValueAtTime(0, now+1);
+                osc.start(now); osc.stop(now+1);
+            }
+        }
+
+        // --- 2. VISUAL MATRIX ---
+        const canvas = document.getElementById('matrix');
+        const ctx = canvas.getContext('2d');
+        canvas.width = window.innerWidth; canvas.height = window.innerHeight;
+        const bin = "10"; const font = 16;
+        const cols = canvas.width/font; const drops = [];
+        for(let x=0; x<cols; x++) drops[x]=1;
+
+        function draw() {
+            // WARNA BERUBAH KALAU DI HACK
+            const isHack = document.body.classList.contains('hacked');
+            ctx.fillStyle = "rgba(0,0,0,0.1)"; ctx.fillRect(0,0,canvas.width,canvas.height);
+            
+            ctx.fillStyle = isHack ? "#FF0000" : "#0F0"; // Merah vs Hijau
+            ctx.font = font + "px monospace";
+            
+            for(let i=0; i<drops.length; i++){
+                const txt = bin[Math.floor(Math.random()*2)];
+                ctx.fillText(txt, i*font, drops[i]*font);
+                if(drops[i]*font > canvas.height && Math.random() > 0.975) drops[i]=0;
+                drops[i]++;
+            }
+            requestAnimationFrame(draw);
+        }
+
+        // --- 3. LOGIC ---
+        const out = document.getElementById('output');
+        const ctrls = document.getElementById('controls');
+
+        function initSystem() {
+            document.getElementById('start-screen').style.display = 'none';
+            if(audioCtx.state === 'suspended') audioCtx.resume();
+            playDrone();
+            draw();
+            bootSequence();
+        }
+
+        async function type(text, delay=20, cssClass='') {
+            const div = document.createElement('div');
+            div.className = 'line ' + cssClass;
+            out.appendChild(div);
+            window.scrollTo(0, document.body.scrollHeight);
+
+            if(cssClass === 'log-dim') {
+                div.innerHTML = text; // Langsung muncul kalo log boot
+                await new Promise(r => setTimeout(r, 50));
+            } else {
+                for(let char of text) {
+                    div.innerHTML += char;
+                    if(char !== ' ') playSfx('type');
+                    await new Promise(r => setTimeout(r, delay));
+                }
+            }
+        }
+
+        async function bootSequence() {
+            const bootLogs = [
+                "[BOOT] Loading Kernel v5.15...",
+                "[BOOT] Mounting Root Filesystem...",
+                "[BOOT] Starting Networking Service...",
+                "[INFO] CPU: Neural Engine Ready",
+                "[INFO] Memory: 64GB / Buffer: OK",
+                "[AUTH] Verifying User Identity..."
+            ];
+            
+            for(let log of bootLogs) await type(log, 10, 'log-dim');
+            
+            out.innerHTML += '<br>';
+            await type("USER CONFIRMED: DHIAZ", 30, 'highlight');
+            out.innerHTML += '<div class="big-text">WELCOME, DHIAZ</div>';
+            
+            askVacancy();
+        }
+
+        function askVacancy() {
+            type("SYSTEM: CEK DATABASE LOWONGAN?");
+            // TOMBOL HACK LANGSUNG ADA
+            showButtons([
+                {txt: "CEK (YES)", fn: () => checkDB(true)},
+                {txt: "SKIP (NO)", fn: () => checkDB(false)},
+                {txt: "⚠️ HACK SYSTEM AUTO DITERIMA", fn: () => hackMode(), special: true}
+            ]);
+        }
+
+        async function checkDB(yes) {
+            ctrls.style.display = 'none';
+            playSfx('click');
+            
+            if(yes) {
+                await type("Scanning Port Authority Database...", 20);
+                await new Promise(r => setTimeout(r, 500));
+                askHR();
+            } else {
+                await type("Session Aborted.", 30);
+            }
+        }
+
+        function askHR() {
+            out.innerHTML += '<br>';
+            type("SYSTEM: APAKAH SUDAH DIPANGGIL HR?");
+            showButtons([
+                {txt: "SUDAH", fn: () => finish(true)},
+                {txt: "BELUM", fn: () => finish(false)},
+                {txt: "⚠️ OVERRIDE HR", fn: () => hackMode(), special: true}
+            ]);
+        }
+
+        // --- MODE HACK YANG MENCOLOK TAPI GAK BERISIK ---
+        async function hackMode() {
+            ctrls.style.display = 'none';
+            playSfx('click');
+            
+            // 1. VISUAL: MERAH & GLITCH
+            document.body.classList.add('hacked');
+            
+            // 2. AUDIO: ALARM NUKLIR (WARNING)
+            playWarningAlarm();
+
+            // 3. TEKS LOG CEPAT
+            const logs = [
+                "!!! SECURITY BREACH DETECTED !!!",
+                "BYPASSING FIREWALL... [SUCCESS]",
+                "INJECTING PAYLOAD 'AUTO_ACCEPT.EXE'...",
+                "REWRITING HR DATABASE...",
+                "ROOT ACCESS GRANTED."
+            ];
+
+            for(let log of logs) {
+                await type(log, 10, 'highlight'); // Teks tebal
+                await new Promise(r => setTimeout(r, 300));
+            }
+
+            // 4. HASIL AKHIR
+            out.innerHTML += '<br><div class="big-text" style="border-color:red; font-size:2.5rem">SYSTEM COMPROMISED</div>';
+            out.innerHTML += '<div class="line highlight" style="font-size:1.5rem; color: #ffaaaa">>> STATUS: FORCED ACCEPTANCE DITERIMA MAGANG SUDAH SAYA HEK SISTEMNYA 😎 <<</div>';
+            
+            await type("Selamat Datang, Captain Dhiaz.", 50);
+            
+            // Matikan alarm setelah 5 detik biar gak pusing
+            setTimeout(() => {
+                clearInterval(alarmInterval);
+                type("[INFO] Alarm Silenced. Session Secure.", 30, 'log-dim');
+            }, 5000);
+        }
+
+        async function finish(success) {
+            ctrls.style.display = 'none';
+            playSfx('click');
+            
+            if(success) {
+                playSfx('success');
+                out.innerHTML += '<div class="big-text">ACCESS GRANTED</div>';
+                await type("STATUS: FIX MAGANG KING 🚢", 40);
+            } else {
+                await type("STATUS: PENDING... (WAITING) FOR REFRESH ⏳", 40);
+            }
+        }
+
+        function showButtons(list) {
+            ctrls.innerHTML = '';
+            ctrls.style.display = 'flex';
+            list.forEach(item => {
+                const btn = document.createElement('button');
+                btn.className = item.special ? 'btn btn-hack' : 'btn';
+                btn.innerText = item.txt;
+                btn.onclick = item.fn;
+                ctrls.appendChild(btn);
+            });
+            window.scrollTo(0, document.body.scrollHeight);
+        }
+
+    </script>
+</body>
+</html>
